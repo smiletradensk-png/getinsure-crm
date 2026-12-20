@@ -24,6 +24,7 @@ import { fmt12 } from '../utils/time12';
 import { smartSummary } from '../utils/smartSummary';
 import { TEMPLATES } from '../utils/templates';
 import { leadHeat } from '../utils/leadScore';
+import EditInteractionModal from '../components/EditInteractionModal';
 import RecordingButton from '../components/RecordingButton';
 import { dialLead, syncCallLogs, fmtDur } from '../utils/callTracker';
 import TimePickerModal from '../components/TimePickerModal';
@@ -51,6 +52,7 @@ export default function LeadDetailScreen() {
   const [calls, setCalls] = useState<any[]>([]);
   const [showTpl, setShowTpl] = useState(false);
   const [ifilter, setIfilter] = useState('all');
+  const [editing, setEditing] = useState<any>(null);
   const [lead, setLead] = useState<any>(null);
   const [interactions, setInteractions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,6 +126,31 @@ export default function LeadDetailScreen() {
     if (ifilter === 'talk') return !!cl && cl.duration > 0;
     return true;
   });
+
+  const handleEditSave = async (u: any) => {
+    const old = editing;
+    setEditing(null);
+    try {
+      await saveInteractionLocal(u);
+      // if this interaction was the active next-appointment, keep the lead's follow-up in step
+      if (lead && old && old.next_appointment_date && String(lead.next_followup_date).slice(0, 10) === String(old.next_appointment_date).slice(0, 10)) {
+        await saveLeadLocal({
+          ...lead,
+          next_followup_date: u.next_appointment_date || '',
+          next_followup_time: u.next_appointment_time || '',
+          next_followup_type: u.next_appointment_type || '',
+          updated_at: new Date().toISOString(),
+        }, lead.user_email || '');
+        await cancelAllLeadNotifications(id as string);
+        if (u.next_appointment_date) await scheduleFollowupNotification(id as string, lead.name, u.next_appointment_date, u.next_appointment_time || '10:00');
+      } else if (lead && u.next_appointment_date && (!old || u.next_appointment_date !== old.next_appointment_date)) {
+        await saveLeadLocal({ ...lead, next_followup_date: u.next_appointment_date, next_followup_time: u.next_appointment_time, next_followup_type: u.next_appointment_type, updated_at: new Date().toISOString() }, lead.user_email || '');
+        await cancelAllLeadNotifications(id as string);
+        await scheduleFollowupNotification(id as string, lead.name, u.next_appointment_date, u.next_appointment_time || '10:00');
+      }
+    } catch { Alert.alert('Error', 'बदल सेव्ह झाला नाही'); }
+    loadData();
+  };
 
   const handleStatusChange = (status: string) => {
     if (!lead || lead.status === status) return;
@@ -587,6 +614,7 @@ export default function LeadDetailScreen() {
                                 {interaction.interaction_date ? formatDate(interaction.interaction_date) : formatDisplayDate(interaction.created_at)}
                                 {interaction.interaction_time ? `  ${fmt12(interaction.interaction_time)}` : (interaction.created_at ? `  ${new Date(interaction.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}` : '')}
                               </Text>
+                              <IconButton icon="pencil" iconColor="#1A237E" size={18} onPress={() => setEditing(interaction)} />
                               <IconButton icon="delete" iconColor="#F44336" size={18} onPress={() => handleDeleteInteraction(interaction.id)} />
                             </View>
                           </View>
@@ -665,6 +693,7 @@ export default function LeadDetailScreen() {
           </View>
         </TouchableOpacity>
       </Modal>
+      <EditInteractionModal interaction={editing} onClose={() => setEditing(null)} onSave={handleEditSave} />
       <TimePickerModal
         visible={showTimePicker || showNextTimePicker}
         value={showTimePicker ? interactionTime : nextAppointmentTime}

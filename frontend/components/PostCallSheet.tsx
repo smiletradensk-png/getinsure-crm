@@ -13,6 +13,7 @@ import { scheduleFollowupNotification, cancelAllLeadNotifications } from '../uti
 import { emitDataChanged } from '../utils/events';
 import { fmt12 } from '../utils/time12';
 import TimePickerModal from './TimePickerModal';
+import DatePickModal from './DatePickModal';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -25,6 +26,7 @@ const DATES = [
   { k: 'd3', label: '3 दिवस', v: 3 },
   { k: 'w1', label: '1 आठवडा', v: 7 },
   { k: 'm1', label: '1 महिना', v: 30 },
+  { k: 'custom', label: '📅 तारीख निवडा', v: -1 },
 ];
 
 // Appears right after you come back from a phone call made through the app.
@@ -38,6 +40,8 @@ export default function PostCallSheet() {
   const [dateKey, setDateKey] = useState('none');
   const [time, setTime] = useState('10:00');
   const [showTime, setShowTime] = useState(false);
+  const [customDate, setCustomDate] = useState('');
+  const [showDate, setShowDate] = useState(false);
   const busy = useRef(false);
 
   useEffect(() => {
@@ -58,7 +62,7 @@ export default function PostCallSheet() {
               if (l) {
                 const dd = await loadDropdowns().catch(() => null);
                 if (dd?.statuses?.length) setStatuses(dd.statuses);
-                setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00');
+                setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00'); setCustomDate('');
                 setCall({ type: fresh[1].type, duration: fresh[1].duration, ts: fresh[1].ts });
                 setShow(true);
               }
@@ -83,7 +87,7 @@ export default function PostCallSheet() {
         if (!l) return;
         const dd = await loadDropdowns().catch(() => null);
         if (dd?.statuses?.length) setStatuses(dd.statuses);
-        setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00');
+        setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00'); setCustomDate('');
         setCall(res.latest[p.leadId] || null);
         setShow(true);
         emitDataChanged();
@@ -100,7 +104,7 @@ export default function PostCallSheet() {
         if (status === 'Closed' || status === 'Not Interested') await cancelAllLeadNotifications(lead.id);
       }
       const opt = DATES.find(d => d.k === dateKey)!;
-      const nextDate = opt.v === '' ? '' : addDays(opt.v as number);
+      const nextDate = opt.v === '' ? '' : opt.k === 'custom' ? customDate : addDays(opt.v as number);
       if (note.trim() || nextDate) {
         await saveInteractionLocal({
           lead_id: lead.id, type: 'Call', description: note.trim() || 'Follow-up set after call',
@@ -153,8 +157,8 @@ export default function PostCallSheet() {
             <Text style={s.label}>पुढचा फॉलो-अप</Text>
             <View style={s.wrap}>
               {DATES.map(d => (
-                <TouchableOpacity key={d.k} onPress={() => setDateKey(d.k)} style={[s.chip, dateKey === d.k && s.chipOn]}>
-                  <Text style={[s.chipTxt, dateKey === d.k && { color: '#fff' }]}>{d.label}</Text>
+                <TouchableOpacity key={d.k} onPress={() => { setDateKey(d.k); if (d.k === 'custom') setShowDate(true); }} style={[s.chip, dateKey === d.k && s.chipOn]}>
+                  <Text style={[s.chipTxt, dateKey === d.k && { color: '#fff' }]}>{d.k === 'custom' && customDate ? `📅 ${customDate.split('-').reverse().join('-')}` : d.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -168,6 +172,7 @@ export default function PostCallSheet() {
           <TouchableOpacity style={s.save} onPress={save}><Text style={s.saveTxt}>सेव्ह करा</Text></TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      <DatePickModal visible={showDate} value={customDate} minDate={ymd(new Date())} onClose={() => { setShowDate(false); if (!customDate) setDateKey('none'); }} onSelect={d => { setCustomDate(d); setShowDate(false); }} />
       <TimePickerModal visible={showTime} value={time} onClose={() => setShowTime(false)} onSelect={v => { setTime(v); setShowTime(false); }} />
     </Modal>
   );
