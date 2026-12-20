@@ -60,7 +60,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.ge
 export type SyncResult = { ok: boolean; added: number; latest: Record<string, { type: string; duration: number; ts: number }> };
 
 // Read the phone's call log, keep only calls with our leads, write them as interactions.
-export const syncCallLogs = async (): Promise<SyncResult> => {
+export const syncCallLogs = async (full = false): Promise<SyncResult> => {
   const out: SyncResult = { ok: false, added: 0, latest: {} };
   try {
     if (!(await hasCallPermission())) return out;
@@ -70,7 +70,7 @@ export const syncCallLogs = async (): Promise<SyncResult> => {
     const byNum: Record<string, any> = {};
     leads.forEach((l: any) => { const k = last10(l.mobile); if (k.length === 10) byNum[k] = l; });
 
-    const lastTs = Number(await AsyncStorage.getItem('call_sync_ts')) || (Date.now() - 30 * 24 * 3600 * 1000);
+    const lastTs = full ? 0 : Number(await AsyncStorage.getItem('call_sync_ts')) || (Date.now() - 30 * 24 * 3600 * 1000);
     const logs: any[] = await CallLogs.load(-1, { minTimestamp: lastTs });
     let maxTs = lastTs;
     const today = ymd(new Date());
@@ -89,7 +89,7 @@ export const syncCallLogs = async (): Promise<SyncResult> => {
         id,
         lead_id: lead.id,
         type: 'Call',
-        description: typeLabel(lg.type, dur),
+        description: typeLabel(lg.type, dur) + (lg.simDisplayName ? ` · ${lg.simDisplayName}` : ''),
         interaction_date: ymd(when),
         interaction_time: `${pad(when.getHours())}:${pad(when.getMinutes())}`,
         created_at: when.toISOString(),
@@ -102,7 +102,7 @@ export const syncCallLogs = async (): Promise<SyncResult> => {
       const notConnected = (lg.type === 'MISSED') || ((lg.type === 'OUTGOING' || lg.type === 'WIFI_OUTGOING') && dur === 0);
       const closed = ['Closed', 'Not Interested'].includes(lead.status);
       const fd = String(lead.next_followup_date || '').slice(0, 10);
-      if (notConnected && !closed && (!fd || fd < today) && ymd(when) === today) {
+      if (notConnected && !closed && (!fd || fd < today) && ymd(when) === today && !full) {
         const t2 = new Date(Math.min(Date.now() + 2 * 3600 * 1000, new Date().setHours(20, 0, 0, 0)));
         await saveLeadLocal({
           ...lead,

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Alert, View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -25,6 +25,13 @@ export default function CallAnalytics() {
   const [recDir, setRecDir] = useState<string | null>(null);
   const [recCount, setRecCount] = useState(0);
   const [recSample, setRecSample] = useState('');
+
+  const fullSync = async () => {
+    setLoading(true);
+    const r = await syncCallLogs(true);
+    await load(days, false);
+    Alert.alert('सिंक पूर्ण', r.ok ? `फोनच्या संपूर्ण कॉल हिस्टरीतून ${r.added} नवीन कॉल्स लीड्सशी जोडले.` : 'कॉल लॉगची परवानगी हवी.');
+  };
 
   const load = async (d = days, doSync = true) => {
     await initializeDatabase();
@@ -108,6 +115,9 @@ export default function CallAnalytics() {
               </TouchableOpacity>
             </View>
           )}
+          <TouchableOpacity style={[s.permBtn, { marginBottom: 12, backgroundColor: C.navy }]} onPress={fullSync}>
+            <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>🔄 सर्व लीड्सची संपूर्ण कॉल हिस्टरी सिंक करा</Text>
+          </TouchableOpacity>
           <View style={s.recBox}>
             <MaterialCommunityIcons name="microphone" size={22} color="#6A1B9A" />
             <View style={{ flex: 1, marginLeft: 10 }}>
