@@ -36,7 +36,7 @@ jobs:
 
       - name: Install JS dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Bump version code (must grow so the phone accepts it as an update)
         working-directory: frontend/android
