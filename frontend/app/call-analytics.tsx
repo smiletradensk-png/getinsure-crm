@@ -4,14 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initializeDatabase, getCallLogsSince, getAllLeadsLocal } from '../utils/database';
+import { initializeDatabase, getCallLogsSince, getAllLeadsLocal, getAllInteractionsLocal } from '../utils/database';
 import { syncCallLogs, hasCallPermission, requestCallPermission, fmtDur } from '../utils/callTracker';
 import { fmt12 } from '../utils/time12';
 import RecordingButton from '../components/RecordingButton';
 import { getRecFolder, pickRecFolder, clearRecFolder, loadRecordings } from '../utils/recordings';
 import { C } from './theme';
 
-const RANGES = [{ k: 1, label: 'आज' }, { k: 7, label: '7 दिवस' }, { k: 30, label: '30 दिवस' }];
+const RANGES = [{ k: 1, label: 'आज' }, { k: 7, label: '7 दिवस' }, { k: 30, label: '30 दिवस' }, { k: 3650, label: 'सर्व' }];
 const isOut = (t: string) => t === 'OUTGOING' || t === 'WIFI_OUTGOING';
 const isIn = (t: string) => t === 'INCOMING' || t === 'WIFI_INCOMING' || t === 'ANSWERED_EXTERNALLY';
 
@@ -39,7 +39,7 @@ export default function CallAnalytics() {
     setPerm(ok);
     if (ok && doSync) await syncCallLogs();
     const start = new Date(); start.setHours(0, 0, 0, 0);
-    const since = d === 1 ? start.getTime() : Date.now() - d * 86400000;
+    const since = d >= 3650 ? 0 : d === 1 ? start.getTime() : Date.now() - d * 86400000;
     setRows(getCallLogsSince(since));
     const email = (await AsyncStorage.getItem('user_email')) ?? '';
     const m: Record<string, string> = {};
@@ -68,6 +68,14 @@ export default function CallAnalytics() {
   let best: { h: number; rate: number } | null = null;
   Object.keys(hours).forEach(k => { const v = hours[+k]; if (v.t >= 3) { const rate = v.c / v.t; if (!best || rate > best.rate) best = { h: +k, rate }; } });
   const hh = (h: number) => fmt12(`${String(h).padStart(2, '0')}:00`);
+
+  // contacted leads (connected call in range) with no note written by hand
+  const noteIds = new Set<string>();
+  try { getAllInteractionsLocal().forEach((i: any) => { if (!String(i.id).startsWith('call_') && String(i.description || '').trim()) noteIds.add(i.lead_id); }); } catch {}
+  const contactedMap: Record<string, number> = {};
+  rows.forEach(r => { if (r.duration > 0) contactedMap[r.lead_id] = (contactedMap[r.lead_id] || 0) + 1; });
+  const contactedIds = Object.keys(contactedMap);
+  const noNote = contactedIds.filter(id => !noteIds.has(id));
 
   const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स' };
   const shown = rows.filter(r => {
@@ -154,9 +162,16 @@ export default function CallAnalytics() {
               </Text>
             </View>
           )}
+          <Text style={s.sec}>संपर्क झालेले लीड्स: {contactedIds.length} · नोट न लिहिलेले: {noNote.length}</Text>
+          {noNote.slice(0, 100).map(id => (
+            <TouchableOpacity key={id} onPress={() => router.push({ pathname: '/lead-detail', params: { id } } as any)} style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF8E1', borderRadius: 10, padding: 10, marginTop: 6 }}>
+              <Text style={{ fontWeight: '700', color: '#3E2723' }}>{names[id] || 'Lead'}</Text>
+              <Text style={{ color: '#E65100', fontSize: 12 }}>{contactedMap[id]} कॉल · नोट लिहा ›</Text>
+            </TouchableOpacity>
+          ))}
           <Text style={s.sec}>{LABELS[sel]} ({shown.length}){sel !== 'all' ? '  · सर्व पाहण्यासाठी पुन्हा टॅप करा' : ''}</Text>
           {shown.length === 0 ? <Text style={{ color: '#757575', marginTop: 6 }}>या कालावधीत कॉल्स नाहीत. ॲपमधून Call बटण दाबून कॉल करा.</Text> :
-            shown.slice(0, 60).map(r => (
+            shown.slice(0, 300).map(r => (
               <TouchableOpacity key={r.id} activeOpacity={0.85} style={s.item} onPress={() => router.push({ pathname: '/lead-detail', params: { id: r.lead_id } } as any)}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <MaterialCommunityIcons name={isOut(r.type) ? 'phone-outgoing' : r.type === 'MISSED' ? 'phone-missed' : 'phone-incoming'} size={20} color={r.duration > 0 ? '#2E7D32' : '#C62828'} />
