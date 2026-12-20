@@ -24,7 +24,7 @@ import { fmt12 } from '../utils/time12';
 import { smartSummary } from '../utils/smartSummary';
 import { TEMPLATES } from '../utils/templates';
 import { leadHeat } from '../utils/leadScore';
-import { dialLead } from '../utils/callTracker';
+import { dialLead, syncCallLogs } from '../utils/callTracker';
 import TimePickerModal from '../components/TimePickerModal';
 import { loadDropdowns, DEFAULT_STATUSES } from '../utils/dropdowns';
 
@@ -78,6 +78,7 @@ export default function LeadDetailScreen() {
 
   const loadData = async () => {
     await initializeDatabase();
+    syncCallLogs().then(r => { if (r.added) { setInteractions(getInteractionsByLeadId(id as string)); setCalls(getCallLogsByLead(id as string)); } }).catch(() => {});
     const leadData = getLeadByIdLocal(id as string);
     setLead(leadData);
     setLoading(false);

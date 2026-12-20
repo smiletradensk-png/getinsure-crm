@@ -45,7 +45,26 @@ export default function PostCallSheet() {
       if (st !== 'active' || busy.current) return;
       const p = peekPendingCall();
       if (!p) {
-        if (await hasCallPermission()) { const r = await syncCallLogs(); if (r.added) emitDataChanged(); }
+        // Call made from the dialer / Truecaller directly: sync, and offer the same sheet for a fresh call with a lead
+        if (await hasCallPermission()) {
+          busy.current = true;
+          try {
+            const r = await syncCallLogs();
+            if (r.added) emitDataChanged();
+            const fresh = Object.entries(r.latest).filter(([, c]) => Date.now() - c.ts < 20 * 60 * 1000).sort((a, b) => b[1].ts - a[1].ts)[0];
+            if (fresh && !show) {
+              await initializeDatabase();
+              const l = getLeadByIdLocal(fresh[0]);
+              if (l) {
+                const dd = await loadDropdowns().catch(() => null);
+                if (dd?.statuses?.length) setStatuses(dd.statuses);
+                setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00');
+                setCall({ type: fresh[1].type, duration: fresh[1].duration });
+                setShow(true);
+              }
+            }
+          } finally { busy.current = false; }
+        }
         return;
       }
       if (Date.now() - p.startedAt < 4000) return;
