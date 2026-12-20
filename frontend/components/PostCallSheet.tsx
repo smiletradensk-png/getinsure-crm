@@ -31,7 +31,7 @@ const DATES = [
 export default function PostCallSheet() {
   const [show, setShow] = useState(false);
   const [lead, setLead] = useState<any>(null);
-  const [call, setCall] = useState<{ type: string; duration: number } | null>(null);
+  const [call, setCall] = useState<{ type: string; duration: number; ts?: number } | null>(null);
   const [status, setStatus] = useState('');
   const [statuses, setStatuses] = useState<string[]>(DEFAULT_STATUSES);
   const [note, setNote] = useState('');
@@ -59,7 +59,7 @@ export default function PostCallSheet() {
                 const dd = await loadDropdowns().catch(() => null);
                 if (dd?.statuses?.length) setStatuses(dd.statuses);
                 setLead(l); setStatus(l.status); setNote(''); setDateKey('none'); setTime('10:00');
-                setCall({ type: fresh[1].type, duration: fresh[1].duration });
+                setCall({ type: fresh[1].type, duration: fresh[1].duration, ts: fresh[1].ts });
                 setShow(true);
               }
             }
@@ -133,6 +133,7 @@ export default function PostCallSheet() {
               <Text style={[s.sub, { color: connected ? '#2E7D32' : '#C62828' }]}>
                 {call ? (connected ? `संपर्क झाला · ${fmtDur(call.duration)}` : 'फोन उचलला नाही / संपर्क झाला नाही') : 'कॉलची माहिती उपलब्ध नाही'}
               </Text>
+              {call?.ts ? <Text style={s.stamp}>{new Date(call.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}</Text> : null}
             </View>
             <TouchableOpacity onPress={() => setShow(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <MaterialCommunityIcons name="close" size={24} color="#757575" />
@@ -177,6 +178,7 @@ const s = StyleSheet.create({
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, maxHeight: '88%' },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   name: { fontSize: 18, fontWeight: '800', color: '#1A237E' },
+  stamp: { fontSize: 12, color: '#616161', marginTop: 2 },
   sub: { fontSize: 13, fontWeight: '600', marginTop: 2 },
   label: { fontSize: 12, fontWeight: '700', color: '#757575', marginTop: 12, marginBottom: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

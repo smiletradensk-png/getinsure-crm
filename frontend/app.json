@@ -81,7 +81,8 @@
         {
           "contactsPermission": "Allow GETINSURE CRM to access your contacts to import them as leads"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true

@@ -24,7 +24,8 @@ import { fmt12 } from '../utils/time12';
 import { smartSummary } from '../utils/smartSummary';
 import { TEMPLATES } from '../utils/templates';
 import { leadHeat } from '../utils/leadScore';
-import { dialLead, syncCallLogs } from '../utils/callTracker';
+import RecordingButton from '../components/RecordingButton';
+import { dialLead, syncCallLogs, fmtDur } from '../utils/callTracker';
 import TimePickerModal from '../components/TimePickerModal';
 import { loadDropdowns, DEFAULT_STATUSES } from '../utils/dropdowns';
 
@@ -49,6 +50,7 @@ export default function LeadDetailScreen() {
   const [showStatusList, setShowStatusList] = useState(false);
   const [calls, setCalls] = useState<any[]>([]);
   const [showTpl, setShowTpl] = useState(false);
+  const [ifilter, setIfilter] = useState('all');
   const [lead, setLead] = useState<any>(null);
   const [interactions, setInteractions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,6 +113,17 @@ export default function LeadDetailScreen() {
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
   };
+
+  const callById: Record<string, any> = {};
+  calls.forEach(c => { callById[c.id] = c; });
+  const shownInteractions = interactions.filter(i => {
+    const cl = callById[i.id];
+    if (ifilter === 'calls') return !!cl;
+    if (ifilter === 'ok') return !!cl && cl.duration > 0;
+    if (ifilter === 'no') return !!cl && cl.duration === 0;
+    if (ifilter === 'talk') return !!cl && cl.duration > 0;
+    return true;
+  });
 
   const handleStatusChange = (status: string) => {
     if (!lead || lead.status === status) return;
@@ -542,14 +555,29 @@ export default function LeadDetailScreen() {
                     <Text style={{ color: '#BDBDBD', marginTop: 8 }}>No interactions yet</Text>
                   </View>
                 ) : (
+                  <View>
+                  <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+                    {[
+                      { k: 'calls', label: 'कॉल्स', v: calls.length, c: '#1565C0' },
+                      { k: 'ok', label: 'संपर्क झाला', v: calls.filter(x => x.duration > 0).length, c: '#2E7D32' },
+                      { k: 'no', label: 'उचलला नाही', v: calls.filter(x => x.duration === 0).length, c: '#C62828' },
+                      { k: 'talk', label: 'बोलणे', v: fmtDur(calls.reduce((a, x) => a + (x.duration || 0), 0)), c: '#6A1B9A' },
+                    ].map(x => (
+                      <TouchableOpacity key={x.k} activeOpacity={0.8} onPress={() => setIfilter(ifilter === x.k ? 'all' : x.k)}
+                        style={{ flex: 1, backgroundColor: ifilter === x.k ? x.c + '22' : '#F5F6FA', borderRadius: 10, paddingVertical: 8, alignItems: 'center', borderTopWidth: 3, borderTopColor: x.c }}>
+                        <Text style={{ fontWeight: '800', color: x.c, fontSize: 14 }}>{x.v}</Text>
+                        <Text style={{ fontSize: 10, color: '#757575' }}>{x.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                   <View style={styles.timeline}>
-                    {interactions.map((interaction, index) => (
+                    {shownInteractions.map((interaction, index) => (
                       <View key={interaction.id} style={styles.timelineItem}>
                         <View style={styles.timelineIconContainer}>
                           <View style={styles.timelineIcon}>
                             <MaterialCommunityIcons name={getInteractionIcon(interaction.type)} size={20} color="#FFFFFF" />
                           </View>
-                          {index < interactions.length - 1 && <View style={styles.timelineLine} />}
+                          {index < shownInteractions.length - 1 && <View style={styles.timelineLine} />}
                         </View>
                         <View style={styles.timelineContent}>
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -557,6 +585,7 @@ export default function LeadDetailScreen() {
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                               <Text variant="bodySmall" style={{ color: '#757575' }}>
                                 {interaction.interaction_date ? formatDate(interaction.interaction_date) : formatDisplayDate(interaction.created_at)}
+                                {interaction.interaction_time ? `  ${fmt12(interaction.interaction_time)}` : (interaction.created_at ? `  ${new Date(interaction.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}` : '')}
                               </Text>
                               <IconButton icon="delete" iconColor="#F44336" size={18} onPress={() => handleDeleteInteraction(interaction.id)} />
                             </View>
@@ -565,6 +594,7 @@ export default function LeadDetailScreen() {
                           {interaction.location ? (
                             <CopyText style={{ color: '#757575', fontSize: 12, marginTop: 4 }}>📍 {interaction.location}</CopyText>
                           ) : null}
+                          {(() => { const cl = callById[interaction.id]; return cl ? <RecordingButton call={{ ts: cl.ts, number: cl.number, duration: cl.duration }} /> : null; })()}
                           {interaction.next_appointment_date ? (
                             <Text style={{ color: '#FF9800', fontSize: 12, marginTop: 4 }}>
                               📅 Next: {formatDate(interaction.next_appointment_date)} at {fmt12(interaction.next_appointment_time)}{interaction.next_appointment_type ? ` · ${interaction.next_appointment_type}` : ''}
@@ -573,6 +603,7 @@ export default function LeadDetailScreen() {
                         </View>
                       </View>
                     ))}
+                  </View>
                   </View>
                 )}
               </Card.Content>

@@ -7,6 +7,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initializeDatabase, getCallLogsSince, getAllLeadsLocal } from '../utils/database';
 import { syncCallLogs, hasCallPermission, requestCallPermission, fmtDur } from '../utils/callTracker';
 import { fmt12 } from '../utils/time12';
+import RecordingButton from '../components/RecordingButton';
+import { getRecFolder, pickRecFolder, clearRecFolder, loadRecordings } from '../utils/recordings';
 import { C } from './theme';
 
 const RANGES = [{ k: 1, label: 'आज' }, { k: 7, label: '7 दिवस' }, { k: 30, label: '30 दिवस' }];
@@ -19,6 +21,9 @@ export default function CallAnalytics() {
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<any[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [sel, setSel] = useState<string>('all');
+  const [recDir, setRecDir] = useState<string | null>(null);
+  const [recCount, setRecCount] = useState(0);
 
   const load = async (d = days, doSync = true) => {
     await initializeDatabase();
@@ -32,6 +37,9 @@ export default function CallAnalytics() {
     const m: Record<string, string> = {};
     getAllLeadsLocal(email).forEach((l: any) => { m[l.id] = l.name; });
     setNames(m);
+    const rd = await getRecFolder();
+    setRecDir(rd);
+    if (rd) { try { setRecCount((await loadRecordings(true)).length); } catch {} }
     setLoading(false);
   };
 
@@ -53,12 +61,26 @@ export default function CallAnalytics() {
   Object.keys(hours).forEach(k => { const v = hours[+k]; if (v.t >= 3) { const rate = v.c / v.t; if (!best || rate > best.rate) best = { h: +k, rate }; } });
   const hh = (h: number) => fmt12(`${String(h).padStart(2, '0')}:00`);
 
-  const Tile = ({ label, value, color, icon }: any) => (
-    <View style={[s.tile, { borderTopColor: color }]}>
+  const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स' };
+  const shown = rows.filter(r => {
+    switch (sel) {
+      case 'out': return isOut(r.type);
+      case 'out_ok': return isOut(r.type) && r.duration > 0;
+      case 'out_no': return isOut(r.type) && r.duration === 0;
+      case 'in': return isIn(r.type);
+      case 'missed': return r.type === 'MISSED';
+      case 'rej': return r.type === 'REJECTED';
+      case 'talk': return r.duration > 0;
+      default: return true;
+    }
+  });
+
+  const Tile = ({ label, value, color, icon, k }: any) => (
+    <TouchableOpacity activeOpacity={0.8} onPress={() => setSel(sel === k ? 'all' : k)} style={[s.tile, { borderTopColor: color }, sel === k && { backgroundColor: color + '18', borderWidth: 1.5, borderColor: color }]}>
       <MaterialCommunityIcons name={icon} size={20} color={color} />
       <Text style={[s.tv, { color }]}>{value}</Text>
       <Text style={s.tl}>{label}</Text>
-    </View>
+    </TouchableOpacity>
   );
 
   return (
@@ -85,21 +107,33 @@ export default function CallAnalytics() {
               </TouchableOpacity>
             </View>
           )}
+          <View style={s.recBox}>
+            <MaterialCommunityIcons name="microphone" size={22} color="#6A1B9A" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={{ fontWeight: '800', color: '#4A148C' }}>कॉल रेकॉर्डिंग्स</Text>
+              <Text style={{ color: '#616161', fontSize: 12, marginTop: 2 }}>
+                {recDir ? `फोल्डर जोडला आहे · ${recCount} फाईल्स सापडल्या` : 'डायलरच्या रेकॉर्डिंग फोल्डरला (Samsung: Recordings → Call) परवानगी द्या. मग प्रत्येक कॉलखाली ऐकण्याचे बटण येईल.'}
+              </Text>
+            </View>
+            <TouchableOpacity style={s.recBtn} onPress={async () => { if (recDir) await clearRecFolder(); const ok = await pickRecFolder(); if (ok || recDir) load(days, false); }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{recDir ? 'बदला' : 'फोल्डर निवडा'}</Text>
+            </TouchableOpacity>
+          </View>
           <Text style={s.sec}>केलेले कॉल्स (Outgoing)</Text>
           <View style={s.row}>
-            <Tile label="एकूण" value={out.length} color="#1565C0" icon="phone-outgoing" />
-            <Tile label="संपर्क झाला" value={outConn.length} color="#2E7D32" icon="phone-check" />
-            <Tile label="उचलला नाही" value={out.length - outConn.length} color="#C62828" icon="phone-missed" />
+            <Tile k="out" label="एकूण" value={out.length} color="#1565C0" icon="phone-outgoing" />
+            <Tile k="out_ok" label="संपर्क झाला" value={outConn.length} color="#2E7D32" icon="phone-check" />
+            <Tile k="out_no" label="उचलला नाही" value={out.length - outConn.length} color="#C62828" icon="phone-missed" />
           </View>
           <Text style={s.sec}>आलेले कॉल्स (Incoming)</Text>
           <View style={s.row}>
-            <Tile label="उचललेले" value={inn.length} color="#2E7D32" icon="phone-incoming" />
-            <Tile label="Missed" value={missed.length} color="#E65100" icon="phone-missed" />
-            <Tile label="Rejected" value={rejected.length} color="#757575" icon="phone-cancel" />
+            <Tile k="in" label="उचललेले" value={inn.length} color="#2E7D32" icon="phone-incoming" />
+            <Tile k="missed" label="Missed" value={missed.length} color="#E65100" icon="phone-missed" />
+            <Tile k="rej" label="Rejected" value={rejected.length} color="#757575" icon="phone-cancel" />
           </View>
           <View style={s.row}>
-            <Tile label="एकूण बोलण्याची वेळ" value={fmtDur(talk)} color="#6A1B9A" icon="timer-outline" />
-            <Tile label="सरासरी कॉल" value={fmtDur(avg)} color="#00796B" icon="chart-line" />
+            <Tile k="talk" label="एकूण बोलण्याची वेळ" value={fmtDur(talk)} color="#6A1B9A" icon="timer-outline" />
+            <Tile k="talk" label="सरासरी कॉल" value={fmtDur(avg)} color="#00796B" icon="chart-line" />
           </View>
           {best && (
             <View style={s.best}>
@@ -109,19 +143,23 @@ export default function CallAnalytics() {
               </Text>
             </View>
           )}
-          <Text style={s.sec}>अलीकडील कॉल्स</Text>
-          {rows.length === 0 ? <Text style={{ color: '#757575', marginTop: 6 }}>या कालावधीत लीड्सशी कॉल नाहीत. ॲपमधून Call बटण दाबून कॉल करा.</Text> :
-            rows.slice(0, 15).map(r => (
-              <View key={r.id} style={s.item}>
-                <MaterialCommunityIcons name={isOut(r.type) ? 'phone-outgoing' : r.type === 'MISSED' ? 'phone-missed' : 'phone-incoming'} size={20} color={r.duration > 0 ? '#2E7D32' : '#C62828'} />
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={{ fontWeight: '700', color: C.navy }} numberOfLines={1}>{names[r.lead_id] || r.number}</Text>
-                  <Text style={{ color: '#757575', fontSize: 12 }}>
-                    {new Date(r.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}
-                  </Text>
+          <Text style={s.sec}>{LABELS[sel]} ({shown.length}){sel !== 'all' ? '  · सर्व पाहण्यासाठी पुन्हा टॅप करा' : ''}</Text>
+          {shown.length === 0 ? <Text style={{ color: '#757575', marginTop: 6 }}>या कालावधीत कॉल्स नाहीत. ॲपमधून Call बटण दाबून कॉल करा.</Text> :
+            shown.slice(0, 60).map(r => (
+              <TouchableOpacity key={r.id} activeOpacity={0.85} style={s.item} onPress={() => router.push({ pathname: '/lead-detail', params: { id: r.lead_id } } as any)}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <MaterialCommunityIcons name={isOut(r.type) ? 'phone-outgoing' : r.type === 'MISSED' ? 'phone-missed' : 'phone-incoming'} size={20} color={r.duration > 0 ? '#2E7D32' : '#C62828'} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={{ fontWeight: '700', color: C.navy }} numberOfLines={1}>{names[r.lead_id] || r.number}</Text>
+                    <Text style={{ color: '#757575', fontSize: 12 }}>
+                      {new Date(r.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+                    </Text>
+                  </View>
+                  <Text style={{ fontWeight: '700', color: r.duration > 0 ? '#2E7D32' : '#C62828' }}>{r.duration > 0 ? fmtDur(r.duration) : 'नाही उचलला'}</Text>
+                  <MaterialCommunityIcons name="chevron-right" size={20} color="#9E9E9E" />
                 </View>
-                <Text style={{ fontWeight: '700', color: r.duration > 0 ? '#2E7D32' : '#C62828' }}>{r.duration > 0 ? fmtDur(r.duration) : 'नाही उचलला'}</Text>
-              </View>
+                <RecordingButton call={{ ts: r.ts, number: r.number, duration: r.duration }} />
+              </TouchableOpacity>
             ))}
         </ScrollView>
       )}
@@ -145,5 +183,7 @@ const s = StyleSheet.create({
   warn: { backgroundColor: '#FFF3E0', borderRadius: 14, padding: 14, marginBottom: 6 },
   permBtn: { backgroundColor: '#E65100', borderRadius: 10, paddingVertical: 10, alignItems: 'center', marginTop: 10 },
   best: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFDE7', borderRadius: 14, padding: 12, marginTop: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 6 },
+  item: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 6 },
+  recBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E5F5', borderRadius: 14, padding: 12 },
+  recBtn: { backgroundColor: '#6A1B9A', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
 });
