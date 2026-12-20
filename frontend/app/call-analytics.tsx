@@ -24,6 +24,7 @@ export default function CallAnalytics() {
   const [sel, setSel] = useState<string>('all');
   const [recDir, setRecDir] = useState<string | null>(null);
   const [recCount, setRecCount] = useState(0);
+  const [recSample, setRecSample] = useState('');
 
   const load = async (d = days, doSync = true) => {
     await initializeDatabase();
@@ -39,7 +40,7 @@ export default function CallAnalytics() {
     setNames(m);
     const rd = await getRecFolder();
     setRecDir(rd);
-    if (rd) { try { setRecCount((await loadRecordings(true)).length); } catch {} }
+    if (rd) { try { const fl = await loadRecordings(true); setRecCount(fl.length); setRecSample(fl.length ? `${fl[0].name} → ${fl[0].ts ? new Date(fl[0].ts).toLocaleString('en-IN') : 'वेळ वाचता आली नाही'}` : ''); } catch {} }
     setLoading(false);
   };
 
@@ -112,7 +113,7 @@ export default function CallAnalytics() {
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={{ fontWeight: '800', color: '#4A148C' }}>कॉल रेकॉर्डिंग्स</Text>
               <Text style={{ color: '#616161', fontSize: 12, marginTop: 2 }}>
-                {recDir ? `फोल्डर जोडला आहे · ${recCount} फाईल्स सापडल्या` : 'डायलरच्या रेकॉर्डिंग फोल्डरला (Samsung: Recordings → Call) परवानगी द्या. मग प्रत्येक कॉलखाली ऐकण्याचे बटण येईल.'}
+                {recDir ? `फोल्डर जोडला आहे · ${recCount} फाईल्स सापडल्या${recCount === 0 ? ' (चुकीचा फोल्डर? Recordings → Call निवडा)' : ''}${recSample ? '\nउदा: ' + recSample : ''}` : 'डायलरच्या रेकॉर्डिंग फोल्डरला (Samsung: Recordings → Call) परवानगी द्या. मग प्रत्येक कॉलखाली ऐकण्याचे बटण येईल.'}
               </Text>
             </View>
             <TouchableOpacity style={s.recBtn} onPress={async () => { if (recDir) await clearRecFolder(); const ok = await pickRecFolder(); if (ok || recDir) load(days, false); }}>

@@ -47,7 +47,9 @@ export default function RecordingButton({ call, wide = false }: { call: { ts: nu
     return () => { alive = false; };
   }, [call.ts]);
 
-  if (state === 'loading' || state === 'none' || state === 'nofolder') return null;
+  if (state === 'loading') return null;
+  if (state === 'nofolder') return <Text style={s.hint}>🎙️ रेकॉर्डिंग ऐकण्यासाठी Calls Analytics मध्ये फोल्डर निवडा</Text>;
+  if (state === 'none') return call.duration === 0 ? null : <Text style={s.hint}>रेकॉर्डिंग सापडली नाही</Text>;
   return (
     <View style={{ marginTop: 6 }}>
       {!open ? (
@@ -61,6 +63,7 @@ export default function RecordingButton({ call, wide = false }: { call: { ts: nu
 }
 
 const s = StyleSheet.create({
+  hint: { marginTop: 6, fontSize: 11, color: '#9E9E9E' },
   btn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: '#6A1B9A', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, gap: 6 },
   btnTxt: { color: '#fff', fontWeight: '700', fontSize: 12 },
   player: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF1FA', borderRadius: 14, padding: 8, gap: 8 },

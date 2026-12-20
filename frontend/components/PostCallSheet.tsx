@@ -133,7 +133,7 @@ export default function PostCallSheet() {
               <Text style={[s.sub, { color: connected ? '#2E7D32' : '#C62828' }]}>
                 {call ? (connected ? `संपर्क झाला · ${fmtDur(call.duration)}` : 'फोन उचलला नाही / संपर्क झाला नाही') : 'कॉलची माहिती उपलब्ध नाही'}
               </Text>
-              {call?.ts ? <Text style={s.stamp}>{new Date(call.ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}</Text> : null}
+              <Text style={s.stamp}>🕒 {new Date(call?.ts || Date.now()).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}</Text>
             </View>
             <TouchableOpacity onPress={() => setShow(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <MaterialCommunityIcons name="close" size={24} color="#757575" />

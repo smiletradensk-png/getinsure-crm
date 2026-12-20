@@ -26,15 +26,18 @@ const parse = (uri: string): RecFile => {
   let name = uri;
   try { name = decodeURIComponent(uri).split('/').pop() || uri; } catch {}
   let ts: number | null = null;
-  const m = /(\d{6}|\d{8})[_-](\d{6})/.exec(name);
+  let rest = name;
+  // Samsung: "Call recording <name or number>_YYMMDD_HHMMSS.m4a" (also YYYYMMDD_HHMMSS); the stamp must not be glued to other digits
+  const m = /(^|[^\d])(\d{6}|\d{8})[_-](\d{6})(?!\d)/.exec(name);
   if (m) {
-    const d = m[1], t = m[2];
+    const d = m[2], tm = m[3];
     const yy = d.length === 8 ? +d.slice(0, 4) : 2000 + +d.slice(0, 2);
     const mo = +d.slice(d.length - 4, d.length - 2), dd = +d.slice(d.length - 2);
-    ts = new Date(yy, mo - 1, dd, +t.slice(0, 2), +t.slice(2, 4), +t.slice(4, 6)).getTime();
+    ts = new Date(yy, mo - 1, dd, +tm.slice(0, 2), +tm.slice(2, 4), +tm.slice(4, 6)).getTime();
     if (isNaN(ts)) ts = null;
+    rest = name.replace(m[0], m[1]);
   }
-  return { uri, name, ts, digits: name.replace(/\D/g, '') };
+  return { uri, name, ts, digits: rest.replace(/\D/g, '') };
 };
 
 const AUDIO = /\.(m4a|mp3|amr|3gp|aac|wav|ogg|opus|mp4)$/i;
