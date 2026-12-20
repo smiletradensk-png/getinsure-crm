@@ -594,7 +594,21 @@ export default function LeadDetailScreen() {
                           {interaction.location ? (
                             <CopyText style={{ color: '#757575', fontSize: 12, marginTop: 4 }}>📍 {interaction.location}</CopyText>
                           ) : null}
-                          {(() => { const cl = callById[interaction.id]; return cl ? <RecordingButton call={{ ts: cl.ts, number: cl.number, duration: cl.duration }} /> : null; })()}
+                          {(() => {
+                            const cl = callById[interaction.id];
+                            if (cl) return <RecordingButton call={{ ts: cl.ts, number: cl.number, duration: cl.duration }} />;
+                            if (interaction.type !== 'Call' && interaction.type !== 'Meeting') return null;
+                            // hand-typed / after-call-note interaction: match the dialer recording by time and this lead's number
+                            let ts = new Date(interaction.created_at).getTime();
+                            if (interaction.interaction_date && interaction.interaction_time) {
+                              const [yy, mm, dd] = String(interaction.interaction_date).slice(0, 10).split('-').map(Number);
+                              const [hh, mi] = String(interaction.interaction_time).split(':').map(Number);
+                              const t2 = new Date(yy, (mm || 1) - 1, dd || 1, hh || 0, mi || 0).getTime();
+                              if (!isNaN(t2)) ts = t2;
+                            }
+                            if (isNaN(ts)) return null;
+                            return <RecordingButton wide call={{ ts, number: String(lead.mobile || '').replace(/\D/g, '').slice(-10) }} />;
+                          })()}
                           {interaction.next_appointment_date ? (
                             <Text style={{ color: '#FF9800', fontSize: 12, marginTop: 4 }}>
                               📅 Next: {formatDate(interaction.next_appointment_date)} at {fmt12(interaction.next_appointment_time)}{interaction.next_appointment_type ? ` · ${interaction.next_appointment_type}` : ''}

@@ -61,15 +61,19 @@ export const loadRecordings = async (force = false): Promise<RecFile[]> => {
   return files;
 };
 
-// find the recording that belongs to a call (start time within ±3 minutes, number/name must not contradict)
-export const findRecording = async (call: { ts: number; number?: string }): Promise<RecFile | null> => {
+// find the recording that belongs to a call. The dialer starts recording once the call connects, so the file time
+// is usually a little AFTER the call-log time (ring time). wide=true is used for hand-typed interactions.
+export const findRecording = async (call: { ts: number; number?: string }, wide = false): Promise<RecFile | null> => {
   const files = await loadRecordings();
+  const before = wide ? 15 * 60 * 1000 : 90 * 1000;
+  const after = wide ? 15 * 60 * 1000 : 4 * 60 * 1000;
   let best: RecFile | null = null; let bestD = Infinity;
   for (const f of files) {
     if (!f.ts) continue;
-    const d = Math.abs(f.ts - call.ts);
-    if (d > 3 * 60 * 1000) continue;
+    const diff = f.ts - call.ts;
+    if (diff < -before || diff > after) continue;
     if (call.number && f.digits.length >= 10 && !f.digits.includes(call.number)) continue;
+    const d = Math.abs(diff);
     if (d < bestD) { best = f; bestD = d; }
   }
   return best;

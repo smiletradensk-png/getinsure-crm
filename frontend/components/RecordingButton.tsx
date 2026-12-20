@@ -29,7 +29,7 @@ function Player({ uri }: { uri: string }) {
 }
 
 // Finds the call's recording in the chosen folder and lets you listen to it right there.
-export default function RecordingButton({ call }: { call: { ts: number; number?: string; duration?: number } }) {
+export default function RecordingButton({ call, wide = false }: { call: { ts: number; number?: string; duration?: number }; wide?: boolean }) {
   const [uri, setUri] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'none' | 'nofolder' | 'found'>('loading');
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export default function RecordingButton({ call }: { call: { ts: number; number?:
       if (call.duration === 0) { if (alive) setState('none'); return; }
       const dir = await getRecFolder();
       if (!dir) { if (alive) setState('nofolder'); return; }
-      const f = await findRecording(call);
+      const f = await findRecording(call, wide);
       if (!alive) return;
       if (f) { setUri(f.uri); setState('found'); } else setState('none');
     })();
