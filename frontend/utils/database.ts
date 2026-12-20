@@ -57,6 +57,19 @@ export const initializeDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_interactions_lead ON interactions(lead_id);
     `);
 
+    db.execSync(`
+      CREATE TABLE IF NOT EXISTS call_logs (
+        id TEXT PRIMARY KEY NOT NULL,
+        lead_id TEXT,
+        number TEXT,
+        type TEXT,
+        duration INTEGER,
+        ts INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_calls_ts ON call_logs(ts);
+      CREATE INDEX IF NOT EXISTS idx_calls_lead ON call_logs(lead_id);
+    `);
+
     // Migrations — safe to run on every init (errors are swallowed)
     try { db.execSync('ALTER TABLE leads ADD COLUMN user_email TEXT DEFAULT ""'); } catch {}
     try { db.execSync('ALTER TABLE interactions ADD COLUMN user_email TEXT DEFAULT ""'); } catch {}
@@ -338,3 +351,28 @@ export const clearLocalData = () => {
 
 export const isUsingLocalDB = () => db !== null;
 export default db;
+
+
+// ─── CALL LOGS (matched to leads) ────────────────────────
+export const hasCallLog = (id: string): boolean => {
+  if (!db) return false;
+  try { return !!db.getFirstSync('SELECT id FROM call_logs WHERE id = ?', [id]); } catch { return false; }
+};
+
+export const saveCallLog = (r: { id: string; lead_id: string; number: string; type: string; duration: number; ts: number }) => {
+  if (!db) return;
+  try {
+    db.runSync('INSERT OR REPLACE INTO call_logs (id, lead_id, number, type, duration, ts) VALUES (?, ?, ?, ?, ?, ?)',
+      [r.id, r.lead_id, r.number, r.type, r.duration, r.ts]);
+  } catch (e) { console.error('saveCallLog', e); }
+};
+
+export const getCallLogsSince = (sinceTs: number): any[] => {
+  if (!db) return [];
+  try { return db.getAllSync('SELECT * FROM call_logs WHERE ts >= ? ORDER BY ts DESC', [sinceTs]); } catch { return []; }
+};
+
+export const getCallLogsByLead = (leadId: string): any[] => {
+  if (!db) return [];
+  try { return db.getAllSync('SELECT * FROM call_logs WHERE lead_id = ? ORDER BY ts DESC', [leadId]); } catch { return []; }
+};

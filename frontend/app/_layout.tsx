@@ -5,6 +5,7 @@ import { PaperProvider } from 'react-native-paper';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { theme, C } from './theme';
+import PostCallSheet from '../components/PostCallSheet';
 import { requestNotificationPermissions, rescheduleAllFollowups } from '../utils/notifications';
 import { initializeDatabase, getAllLeadsLocal } from '../utils/database';
 import { syncFacebookLeads } from '../utils/facebookSync';
@@ -58,7 +59,9 @@ function AppContent() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="lead-detail" />
           <Stack.Screen name="add-lead" />
+          <Stack.Screen name="call-analytics" />
         </Stack>
+        <PostCallSheet />
       </PaperProvider>
     </SafeAreaProvider>
     </GestureHandlerRootView>

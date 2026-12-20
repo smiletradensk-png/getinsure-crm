@@ -8,6 +8,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAllLeadsLocal, initializeDatabase } from '../../utils/database';
 import CopyText from '../../components/CopyText';
+import { onDataChanged } from '../../utils/events';
+import { dialLead } from '../../utils/callTracker';
 import { C } from '../theme';
 import { fmt12, apptKey } from '../../utils/time12';
 import { takePendingFollowup } from '../../utils/navFilter';
@@ -43,6 +45,8 @@ export default function FollowupsScreen() {
   const [filter, setFilter]       = useState<Filter>('today');
   const [productF, setProductF]   = useState('All');
 
+  const filterRef = React.useRef<Filter>('today');
+  filterRef.current = filter;
   const fetchFollowups = async (f: Filter) => {
     try {
       await initializeDatabase();
@@ -62,6 +66,8 @@ export default function FollowupsScreen() {
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };
+
+  React.useEffect(() => onDataChanged(() => { fetchFollowups(filterRef.current); }), []);
 
   useFocusEffect(useCallback(() => {
     const pf = takePendingFollowup() as Filter | null;
@@ -178,7 +184,7 @@ export default function FollowupsScreen() {
 
                 {/* Actions */}
                 <View style={styles.actBtns}>
-                  <TouchableOpacity style={[styles.actBtn, { backgroundColor: '#E8F5E9' }]} onPress={() => Linking.openURL(`tel:${lead.mobile}`)}>
+                  <TouchableOpacity style={[styles.actBtn, { backgroundColor: '#E8F5E9' }]} onPress={() => dialLead(lead)}>
                     <MaterialCommunityIcons name="phone" size={16} color="#2E7D32" />
                     <Text style={[styles.actText, { color:'#2E7D32' }]}>Call</Text>
                   </TouchableOpacity>

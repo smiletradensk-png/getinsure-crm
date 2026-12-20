@@ -10,6 +10,8 @@ import { getLocalStats, getAllLeadsLocal, initializeDatabase } from '../../utils
 import { setPendingStatus, setPendingFollowup } from '../../utils/navFilter';
 import { C } from '../theme';
 import { fmt12, apptKey } from '../../utils/time12';
+import { onDataChanged } from '../../utils/events';
+import { dialLead } from '../../utils/callTracker';
 import { Linking } from 'react-native';
 
 interface Stats {
@@ -66,6 +68,8 @@ export default function DashboardScreen() {
     finally { setLoading(false); }
   };
 
+  React.useEffect(() => onDataChanged(() => { fetchStats(); }), []);
+
   useFocusEffect(useCallback(() => {
     const task = InteractionManager.runAfterInteractions(() => { fetchStats(); });
     return () => task.cancel();
@@ -96,6 +100,9 @@ export default function DashboardScreen() {
             <Text style={styles.userName} numberOfLines={1}>{userName || 'Agent'}</Text>
             <Text style={styles.dateText}>{today}</Text>
           </View>
+          <TouchableOpacity style={[styles.pipelineBtn, { marginRight: 8 }]} onPress={() => router.push('/call-analytics' as any)} activeOpacity={0.85}>
+            <MaterialCommunityIcons name="phone-log" size={20} color={C.white} />
+          </TouchableOpacity>
           <TouchableOpacity style={styles.pipelineBtn} onPress={() => router.push('/(tabs)/pipeline')} activeOpacity={0.85}>
             <MaterialCommunityIcons name="chart-timeline-variant" size={20} color={C.white} />
           </TouchableOpacity>
@@ -188,7 +195,7 @@ export default function DashboardScreen() {
                         {late ? String(l.next_followup_date).slice(0,10).split('-').reverse().join('-') + '  ' : ''}{fmt12(l.next_followup_time)}{l.next_followup_type ? ` · ${l.next_followup_type}` : ''}
                       </Text>
                     </View>
-                    <TouchableOpacity onPress={() => Linking.openURL(`tel:${l.mobile}`)} style={{ backgroundColor: '#E3F2FD', padding: 10, borderRadius: 12 }}>
+                    <TouchableOpacity onPress={() => dialLead(l)} style={{ backgroundColor: '#E3F2FD', padding: 10, borderRadius: 12 }}>
                       <MaterialCommunityIcons name="phone" size={20} color="#1565C0" />
                     </TouchableOpacity>
                   </TouchableOpacity>

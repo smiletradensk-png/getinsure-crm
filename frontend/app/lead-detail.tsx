@@ -15,12 +15,16 @@ import { Calendar } from 'react-native-calendars';
 import * as Location from 'expo-location';
 import {
   getLeadByIdLocal, saveLeadLocal, initializeDatabase,
-  saveInteractionLocal, getInteractionsByLeadId, deleteInteractionLocal, updateLeadStatusLocal,
+  saveInteractionLocal, getInteractionsByLeadId, deleteInteractionLocal, updateLeadStatusLocal, getCallLogsByLead,
 } from '../utils/database';
 import { C } from './theme';
 import { scheduleFollowupNotification, cancelAllLeadNotifications } from '../utils/notifications';
 import * as Haptics from 'expo-haptics';
 import { fmt12 } from '../utils/time12';
+import { smartSummary } from '../utils/smartSummary';
+import { TEMPLATES } from '../utils/templates';
+import { leadHeat } from '../utils/leadScore';
+import { dialLead } from '../utils/callTracker';
 import TimePickerModal from '../components/TimePickerModal';
 import { loadDropdowns, DEFAULT_STATUSES } from '../utils/dropdowns';
 
@@ -43,6 +47,8 @@ export default function LeadDetailScreen() {
   const [statusList, setStatusList] = useState<string[]>(DEFAULT_STATUSES);
   React.useEffect(() => { loadDropdowns().then(d => { if (d?.statuses?.length) setStatusList(d.statuses); }).catch(() => {}); }, []);
   const [showStatusList, setShowStatusList] = useState(false);
+  const [calls, setCalls] = useState<any[]>([]);
+  const [showTpl, setShowTpl] = useState(false);
   const [lead, setLead] = useState<any>(null);
   const [interactions, setInteractions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +81,7 @@ export default function LeadDetailScreen() {
     const leadData = getLeadByIdLocal(id as string);
     setLead(leadData);
     setLoading(false);
-    setTimeout(() => setInteractions(getInteractionsByLeadId(id as string)), 0);
+    setTimeout(() => { setInteractions(getInteractionsByLeadId(id as string)); setCalls(getCallLogsByLead(id as string)); }, 0);
   };
 
   useFocusEffect(useCallback(() => {
@@ -114,7 +120,7 @@ export default function LeadDetailScreen() {
     else if (lead.next_followup_date) scheduleFollowupNotification(lead.id, lead.name, lead.next_followup_date, lead.next_followup_time || '10:00');
   };
 
-  const handleCall = (mobile: string) => Linking.openURL(`tel:${mobile}`);
+  const handleCall = (_m: string) => dialLead({ id: lead.id, name: lead.name, mobile: lead.mobile });
 
   const formatPhoneForWhatsApp = (phone: string) => {
     let cleaned = phone.replace(/[^0-9]/g, '');
@@ -362,6 +368,21 @@ export default function LeadDetailScreen() {
                   </View>
                 ) : null}
 
+                {(() => {
+                  const sm = smartSummary(lead, interactions, calls);
+                  const h = leadHeat(lead);
+                  return (
+                    <View style={{ backgroundColor: h.color + '12', borderRadius: 12, padding: 12, marginTop: 8, borderLeftWidth: 4, borderLeftColor: h.color }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: h.color, marginBottom: 6 }}>SMART SUMMARY</Text>
+                      {sm.lines.map((ln, i) => <Text key={i} style={{ color: '#424242', fontSize: 13, marginBottom: 3 }}>{ln}</Text>)}
+                      <View style={{ flexDirection: 'row', marginTop: 6 }}>
+                        <MaterialCommunityIcons name="lightbulb-on-outline" size={18} color="#F9A825" />
+                        <Text style={{ flex: 1, marginLeft: 6, fontWeight: '700', color: '#212121', fontSize: 13 }}>{sm.tip}</Text>
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 <View style={styles.actionButtons}>
                   <TouchableOpacity style={[styles.actionButton, { backgroundColor: '#4CAF50' }]} onPress={() => handleCall(lead.mobile)}>
                     <MaterialCommunityIcons name="phone" size={20} color="#FFFFFF" />
@@ -370,6 +391,10 @@ export default function LeadDetailScreen() {
                   <TouchableOpacity style={[styles.actionButton, { backgroundColor: '#25D366' }]} onPress={() => handleWhatsApp(lead.mobile)}>
                     <MaterialCommunityIcons name="whatsapp" size={20} color="#FFFFFF" />
                     <Text style={styles.actionButtonText}>WhatsApp</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.actionButton, { backgroundColor: '#00796B' }]} onPress={() => setShowTpl(true)}>
+                    <MaterialCommunityIcons name="message-text-outline" size={20} color="#FFFFFF" />
+                    <Text style={styles.actionButtonText}>Message</Text>
                   </TouchableOpacity>
                 </View>
               </Card.Content>
@@ -578,6 +603,22 @@ export default function LeadDetailScreen() {
       </Modal>
 
       {/* Time Picker Modals */}
+      <Modal visible={showTpl} transparent animationType="slide" onRequestClose={() => setShowTpl(false)}>
+        <TouchableOpacity activeOpacity={1} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }} onPress={() => setShowTpl(false)}>
+          <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, maxHeight: '80%' }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: C.navy, marginBottom: 10 }}>WhatsApp संदेश निवडा</Text>
+            <ScrollView>
+              {lead && TEMPLATES.map(tp => (
+                <TouchableOpacity key={tp.key} style={{ backgroundColor: '#F1F8E9', borderRadius: 12, padding: 12, marginBottom: 8 }}
+                  onPress={() => { setShowTpl(false); handleWhatsApp(lead.mobile, tp.text(lead)); }}>
+                  <Text style={{ fontWeight: '800', color: '#2E7D32', marginBottom: 4 }}>{tp.title}</Text>
+                  <Text style={{ color: '#424242', fontSize: 13 }}>{tp.text(lead)}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
       <TimePickerModal
         visible={showTimePicker || showNextTimePicker}
         value={showTimePicker ? interactionTime : nextAppointmentTime}

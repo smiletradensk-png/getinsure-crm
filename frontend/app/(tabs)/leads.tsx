@@ -20,6 +20,9 @@ import { Swipeable } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { fmt12, apptKey } from '../../utils/time12';
 import CopyText from '../../components/CopyText';
+import { onDataChanged } from '../../utils/events';
+import { leadHeat } from '../../utils/leadScore';
+import { dialLead } from '../../utils/callTracker';
 import { C } from '../theme';
 
 interface Lead {
@@ -37,7 +40,7 @@ const STATUS_COLORS: Record<string, string> = {
   'Not Interested': '#546E7A',
 };
 
-const STATUSES = ['All', 'New', 'Interested', 'Not Interested', 'Follow-up', 'Pipeline', 'Closed', 'Archive'];
+const STATUSES = ['All', 'New', 'Interested', 'Not Interested', 'Follow-up', 'Pipeline', 'Closed', 'Archive', 'Hot'];
 const ARCHIVED = ['Closed', 'Not Interested'];
 
 function getInitials(name: string) {
@@ -108,7 +111,7 @@ const LeadCard = React.memo(function LeadCard({ lead, selectionMode, isSelected,
   const onOpen = (dir: 'left' | 'right') => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     swipeRef.current?.close();
-    if (dir === 'left') Linking.openURL(`tel:${lead.mobile}`);
+    if (dir === 'left') dialLead(lead);
     else Linking.openURL(`https://wa.me/${fmtPhone(lead.mobile)}`);
   };
   return (
@@ -176,6 +179,10 @@ const LeadCard = React.memo(function LeadCard({ lead, selectionMode, isSelected,
                     <View style={styles.productBadge}>
                       <Text style={styles.productBadgeText}>{lead.product}</Text>
                     </View>
+                    {(() => { const h = leadHeat(lead); return h.label === 'Cold' ? null : (
+                      <View style={{ backgroundColor: h.color + '1F', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
+                        <Text style={{ color: h.color, fontSize: 11, fontWeight: '800' }}>{h.emoji} {h.label}</Text>
+                      </View>); })()}
                   </View>
 
                   {lead.next_followup_date && (
@@ -188,7 +195,7 @@ const LeadCard = React.memo(function LeadCard({ lead, selectionMode, isSelected,
                   {/* Action buttons */}
                   {!selectionMode && (
                     <View style={styles.actBtns}>
-                      <TouchableOpacity style={[styles.actBtn, { backgroundColor: '#E3F2FD' }]} onPress={() => Linking.openURL(`tel:${lead.mobile}`)}>
+                      <TouchableOpacity style={[styles.actBtn, { backgroundColor: '#E3F2FD' }]} onPress={() => dialLead(lead)}>
                         <MaterialCommunityIcons name="phone" size={16} color="#1565C0" />
                         <Text style={[styles.actBtnText, { color: '#1565C0' }]}>Call</Text>
                       </TouchableOpacity>
@@ -264,7 +271,8 @@ export default function LeadsScreen() {
   const applyFilters = (q: string, s: string, data: Lead[] = leads, itextArg?: Record<string, string>) => {
     let f = data;
     const tokens = norm(q).split(/\s+/).filter(Boolean);
-    if (s === 'Archive') f = f.filter(l => ARCHIVED.includes(l.status));
+    if (s === 'Hot') f = f.filter(l => !ARCHIVED.includes(l.status) && leadHeat(l).label === 'Hot');
+    else if (s === 'Archive') f = f.filter(l => ARCHIVED.includes(l.status));
     else if (s !== 'All') f = f.filter(l => l.status === s);
     else if (!tokens.length) f = f.filter(l => !ARCHIVED.includes(l.status));
     if (tokens.length) {
@@ -281,7 +289,8 @@ export default function LeadsScreen() {
         return tokens.every(t => tokenMatches(t, blob, words));
       });
     }
-    if (s !== 'All' && s !== 'Archive') f = [...f].sort((a: any, b: any) => apptKey(a).localeCompare(apptKey(b)));
+    if (s === 'Hot') f = [...f].sort((a: any, b: any) => leadHeat(b).score - leadHeat(a).score);
+    else if (s !== 'All' && s !== 'Archive') f = [...f].sort((a: any, b: any) => apptKey(a).localeCompare(apptKey(b)));
     setFiltered(f);
   };
 
@@ -298,6 +307,7 @@ export default function LeadsScreen() {
 
   const fetchLeadsRef = useRef<() => void>(() => {});
   fetchLeadsRef.current = fetchLeads;
+  React.useEffect(() => onDataChanged(() => fetchLeadsRef.current()), []);
 
   const handleDelete = useCallback((id: string) => {
     Alert.alert('Delete Lead', 'Delete this lead?', [
@@ -371,7 +381,7 @@ export default function LeadsScreen() {
               onPress={() => { setStatusFilter(s); applyFilters(search, s); }}
             >
               <Text style={[styles.chipText, statusFilter === s && styles.chipTextActive]}>
-                {s} ({s === 'All' ? leads.length : leads.filter(l=>l.status===s).length})
+                {s === 'Hot' ? '🔥 Hot' : s} ({s === 'All' ? leads.length : s === 'Hot' ? leads.filter(l=>!ARCHIVED.includes(l.status) && leadHeat(l).label==='Hot').length : s === 'Archive' ? leads.filter(l=>ARCHIVED.includes(l.status)).length : leads.filter(l=>l.status===s).length})
               </Text>
             </TouchableOpacity>
           ))}

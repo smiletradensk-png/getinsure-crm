@@ -12,7 +12,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Calendar } from 'react-native-calendars';
 import { scheduleFollowupNotification, cancelAllLeadNotifications } from '../utils/notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { saveLeadLocal, getLeadByIdLocal, initializeDatabase } from '../utils/database';
+import { saveLeadLocal, getLeadByIdLocal, initializeDatabase, getAllLeadsLocal } from '../utils/database';
 import { loadDropdowns, DEFAULT_PRODUCTS, DEFAULT_STATUSES, DEFAULT_SOURCES, DEFAULT_FOLLOWUP_TYPES } from '../utils/dropdowns';
 
 import { fmt12 } from '../utils/time12';
@@ -134,6 +134,18 @@ export default function AddLeadScreen() {
     if (mobile.length !== 10) {
       Alert.alert('Error', 'Mobile number must be 10 digits');
       return;
+    }
+    if (!isEditMode && !(globalThis as any).__dupOk) {
+      const em = (await AsyncStorage.getItem('user_email')) ?? '';
+      const dup = getAllLeadsLocal(em).find((l: any) => String(l.mobile).replace(/\D/g, '').slice(-10) === mobile.slice(-10));
+      if (dup) {
+        Alert.alert('हा नंबर आधीच आहे', `${dup.name} (${dup.status}) या नावाने ही लीड आधीच आहे.`, [
+          { text: 'रद्द करा', style: 'cancel' },
+          { text: 'आधीची उघडा', onPress: () => router.replace({ pathname: '/lead-detail', params: { id: dup.id } } as any) },
+          { text: 'तरीही जोडा', onPress: () => { (globalThis as any).__dupOk = true; handleSubmit().finally(() => { (globalThis as any).__dupOk = false; }); } },
+        ]);
+        return;
+      }
     }
     setLoading(true);
     try {
