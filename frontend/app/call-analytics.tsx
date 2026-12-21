@@ -22,6 +22,8 @@ export default function CallAnalytics() {
   const [rows, setRows] = useState<any[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [sel, setSel] = useState<string>('all');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [leadMap, setLeadMap] = useState<Record<string, any>>({});
   const [recDir, setRecDir] = useState<string | null>(null);
   const [recCount, setRecCount] = useState(0);
   const [recSample, setRecSample] = useState('');
@@ -45,6 +47,9 @@ export default function CallAnalytics() {
     const m: Record<string, string> = {};
     getAllLeadsLocal(email).forEach((l: any) => { m[l.id] = l.name; });
     setNames(m);
+    const lm: Record<string, any> = {};
+    getAllLeadsLocal(email).forEach((l: any) => { lm[l.id] = l; });
+    setLeadMap(lm);
     const rd = await getRecFolder();
     setRecDir(rd);
     if (rd) { try { const fl = await loadRecordings(true); setRecCount(fl.length); setRecSample(fl.length ? `${fl[0].name} → ${fl[0].ts ? new Date(fl[0].ts).toLocaleString('en-IN') : 'वेळ वाचता आली नाही'}` : ''); } catch {} }
@@ -77,7 +82,17 @@ export default function CallAnalytics() {
   const contactedIds = Object.keys(contactedMap);
   const noNote = contactedIds.filter(id => !noteIds.has(id));
 
-  const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स' };
+  const todayS = new Date().toISOString().slice(0, 10);
+  const noFollow = contactedIds.filter(id => {
+    const l = leadMap[id]; if (!l) return false;
+    if (['Closed', 'Not Interested'].includes(l.status)) return false;
+    const fd = String(l.next_followup_date || '').slice(0, 10);
+    return !fd || fd < todayS;
+  });
+  const leadLists: Record<string, string[]> = { nonote: noNote, nofollow: noFollow };
+
+  const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स', nonote: 'संपर्क झाला पण नोट नाही (लीड्स)', nofollow: 'संपर्क झाला पण फॉलोअप नाही (लीड्स)' };
+  const COUNTS: Record<string, number> = { all: rows.length, out: out.length, out_ok: outConn.length, out_no: out.length - outConn.length, in: inn.length, missed: missed.length, rej: rejected.length, talk: connectedAll.length, nonote: 0, nofollow: 0 };
   const shown = rows.filter(r => {
     switch (sel) {
       case 'out': return isOut(r.type);
@@ -138,22 +153,25 @@ export default function CallAnalytics() {
               <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{recDir ? 'बदला' : 'फोल्डर निवडा'}</Text>
             </TouchableOpacity>
           </View>
-          <Text style={s.sec}>केलेले कॉल्स (Outgoing)</Text>
-          <View style={s.row}>
-            <Tile k="out" label="एकूण" value={out.length} color="#1565C0" icon="phone-outgoing" />
-            <Tile k="out_ok" label="संपर्क झाला" value={outConn.length} color="#2E7D32" icon="phone-check" />
-            <Tile k="out_no" label="उचलला नाही" value={out.length - outConn.length} color="#C62828" icon="phone-missed" />
-          </View>
-          <Text style={s.sec}>आलेले कॉल्स (Incoming)</Text>
-          <View style={s.row}>
-            <Tile k="in" label="उचललेले" value={inn.length} color="#2E7D32" icon="phone-incoming" />
-            <Tile k="missed" label="Missed" value={missed.length} color="#E65100" icon="phone-missed" />
-            <Tile k="rej" label="Rejected" value={rejected.length} color="#757575" icon="phone-cancel" />
-          </View>
           <View style={s.row}>
             <Tile k="talk" label="एकूण बोलण्याची वेळ" value={fmtDur(talk)} color="#6A1B9A" icon="timer-outline" />
             <Tile k="talk" label="सरासरी कॉल" value={fmtDur(avg)} color="#00796B" icon="chart-line" />
           </View>
+          <TouchableOpacity style={s.dd} onPress={() => setMenuOpen(!menuOpen)}>
+            <MaterialCommunityIcons name="filter-variant" size={20} color={C.navy} />
+            <Text style={{ flex: 1, marginLeft: 8, fontWeight: '800', color: C.navy }}>{LABELS[sel]} ({leadLists[sel] ? leadLists[sel].length : shown.length})</Text>
+            <MaterialCommunityIcons name={menuOpen ? 'chevron-up' : 'chevron-down'} size={22} color={C.navy} />
+          </TouchableOpacity>
+          {menuOpen && (
+            <View style={s.ddList}>
+              {Object.keys(LABELS).map(k => (
+                <TouchableOpacity key={k} style={[s.ddItem, sel === k && { backgroundColor: '#E8EAF6' }]} onPress={() => { setSel(k); setMenuOpen(false); }}>
+                  <Text style={{ color: '#212121', fontWeight: sel === k ? '800' : '500' }}>{LABELS[k]}</Text>
+                  <Text style={{ color: C.navy, fontWeight: '800' }}>{leadLists[k] ? leadLists[k].length : COUNTS[k]}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           {best && (
             <View style={s.best}>
               <MaterialCommunityIcons name="lightbulb-on-outline" size={22} color="#F9A825" />
@@ -162,15 +180,16 @@ export default function CallAnalytics() {
               </Text>
             </View>
           )}
-          <Text style={s.sec}>संपर्क झालेले लीड्स: {contactedIds.length} · नोट न लिहिलेले: {noNote.length}</Text>
-          {noNote.slice(0, 100).map(id => (
-            <TouchableOpacity key={id} onPress={() => router.push({ pathname: '/lead-detail', params: { id } } as any)} style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF8E1', borderRadius: 10, padding: 10, marginTop: 6 }}>
-              <Text style={{ fontWeight: '700', color: '#3E2723' }}>{names[id] || 'Lead'}</Text>
-              <Text style={{ color: '#E65100', fontSize: 12 }}>{contactedMap[id]} कॉल · नोट लिहा ›</Text>
-            </TouchableOpacity>
-          ))}
-          <Text style={s.sec}>{LABELS[sel]} ({shown.length}){sel !== 'all' ? '  · सर्व पाहण्यासाठी पुन्हा टॅप करा' : ''}</Text>
-          {shown.length === 0 ? <Text style={{ color: '#757575', marginTop: 6 }}>या कालावधीत कॉल्स नाहीत. ॲपमधून Call बटण दाबून कॉल करा.</Text> :
+          {leadLists[sel] ? (
+            leadLists[sel].length === 0 ? <Text style={{ color: '#757575', marginTop: 8 }}>या कालावधीत असे लीड्स नाहीत 👍</Text> :
+            leadLists[sel].slice(0, 200).map(id => (
+              <TouchableOpacity key={id} onPress={() => router.push({ pathname: '/lead-detail', params: { id } } as any)} style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF8E1', borderRadius: 10, padding: 10, marginTop: 6 }}>
+                <Text style={{ fontWeight: '700', color: '#3E2723', flex: 1 }} numberOfLines={1}>{names[id] || 'Lead'}</Text>
+                <Text style={{ color: '#E65100', fontSize: 12 }}>{contactedMap[id]} कॉल · {sel === 'nonote' ? 'नोट लिहा' : 'फॉलोअप ठरवा'} ›</Text>
+              </TouchableOpacity>
+            ))
+          ) : null}
+          {leadLists[sel] ? null : shown.length === 0 ? <Text style={{ color: '#757575', marginTop: 6 }}>या कालावधीत कॉल्स नाहीत. ॲपमधून Call बटण दाबून कॉल करा.</Text> :
             shown.slice(0, 300).map(r => (
               <TouchableOpacity key={r.id} activeOpacity={0.85} style={s.item} onPress={() => router.push({ pathname: '/lead-detail', params: { id: r.lead_id } } as any)}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -194,6 +213,9 @@ export default function CallAnalytics() {
 }
 
 const s = StyleSheet.create({
+  dd: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 14, borderWidth: 1.5, borderColor: '#C5CAE9' },
+  ddList: { backgroundColor: '#fff', borderRadius: 12, marginTop: 4, borderWidth: 1, borderColor: '#E0E0E0', overflow: 'hidden' },
+  ddItem: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
   c: { flex: 1, backgroundColor: '#F5F6FA' },
   header: { backgroundColor: C.navy, padding: 16, flexDirection: 'row', alignItems: 'center' },
   title: { color: '#fff', fontSize: 20, fontWeight: '800' },
