@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Share, Alert, View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -89,10 +89,24 @@ export default function CallAnalytics() {
     const fd = String(l.next_followup_date || '').slice(0, 10);
     return !fd || fd < todayS;
   });
-  const leadLists: Record<string, string[]> = { nonote: noNote, nofollow: noFollow };
+  const attempts: Record<string, number> = {};
+  rows.forEach(r => { if (isOut(r.type)) attempts[r.lead_id] = (attempts[r.lead_id] || 0) + 1; });
+  const unreached = Object.keys(attempts).filter(id => attempts[id] >= 2 && !rows.some(r => r.lead_id === id && r.duration > 0) && !['Closed', 'Not Interested'].includes((leadMap[id] || {}).status));
+  unreached.forEach(id => { contactedMap[id] = attempts[id]; });
+  const leadLists: Record<string, string[]> = { nonote: noNote, nofollow: noFollow, unreached };
+  const rangeName = (RANGES.find(r => r.k === days) || RANGES[0]).label;
+  const shareReport = () => Share.share({ message:
+`📞 GetInsure कॉल रिपोर्ट (${rangeName})
+एकूण कॉल्स: ${rows.length}
+केलेले: ${out.length} (संपर्क झाला ${outConn.length}, उचलला नाही ${out.length - outConn.length})
+आलेले: ${inn.length} · Missed: ${missed.length}
+एकूण बोलणे: ${fmtDur(talk)} · सरासरी: ${fmtDur(avg)}
+संपर्क झालेले लीड्स: ${contactedIds.length}
+नोट नाही: ${noNote.length} · फॉलोअप नाही: ${noFollow.length}
+संपर्क न झालेले (2+ प्रयत्न): ${unreached.length}` });
 
-  const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स', nonote: 'संपर्क झाला पण नोट नाही (लीड्स)', nofollow: 'संपर्क झाला पण फॉलोअप नाही (लीड्स)' };
-  const COUNTS: Record<string, number> = { all: rows.length, out: out.length, out_ok: outConn.length, out_no: out.length - outConn.length, in: inn.length, missed: missed.length, rej: rejected.length, talk: connectedAll.length, nonote: 0, nofollow: 0 };
+  const LABELS: Record<string, string> = { all: 'सर्व कॉल्स', out: 'केलेले कॉल्स', out_ok: 'संपर्क झालेले', out_no: 'उचलला नाही', in: 'उचललेले (Incoming)', missed: 'Missed', rej: 'Rejected', talk: 'बोलणे झालेले कॉल्स', nonote: 'संपर्क झाला पण नोट नाही (लीड्स)', nofollow: 'संपर्क झाला पण फॉलोअप नाही (लीड्स)', unreached: 'संपर्क न झालेले (2+ प्रयत्न, लीड्स)' };
+  const COUNTS: Record<string, number> = { all: rows.length, out: out.length, out_ok: outConn.length, out_no: out.length - outConn.length, in: inn.length, missed: missed.length, rej: rejected.length, talk: connectedAll.length, nonote: 0, nofollow: 0, unreached: 0 };
   const shown = rows.filter(r => {
     switch (sel) {
       case 'out': return isOut(r.type);
@@ -138,6 +152,9 @@ export default function CallAnalytics() {
               </TouchableOpacity>
             </View>
           )}
+          <TouchableOpacity style={[s.permBtn, { marginBottom: 8, backgroundColor: '#2E7D32' }]} onPress={shareReport}>
+            <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>📤 रिपोर्ट शेअर करा (WhatsApp)</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={[s.permBtn, { marginBottom: 12, backgroundColor: C.navy }]} onPress={fullSync}>
             <Text style={{ color: '#fff', fontWeight: '800', textAlign: 'center' }}>🔄 सर्व लीड्सची संपूर्ण कॉल हिस्टरी सिंक करा</Text>
           </TouchableOpacity>
@@ -185,7 +202,7 @@ export default function CallAnalytics() {
             leadLists[sel].slice(0, 200).map(id => (
               <TouchableOpacity key={id} onPress={() => router.push({ pathname: '/lead-detail', params: { id } } as any)} style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF8E1', borderRadius: 10, padding: 10, marginTop: 6 }}>
                 <Text style={{ fontWeight: '700', color: '#3E2723', flex: 1 }} numberOfLines={1}>{names[id] || 'Lead'}</Text>
-                <Text style={{ color: '#E65100', fontSize: 12 }}>{contactedMap[id]} कॉल · {sel === 'nonote' ? 'नोट लिहा' : 'फॉलोअप ठरवा'} ›</Text>
+                <Text style={{ color: '#E65100', fontSize: 12 }}>{contactedMap[id]} {sel === 'unreached' ? 'प्रयत्न' : 'कॉल'} · {sel === 'nonote' ? 'नोट लिहा' : sel === 'unreached' ? 'पुन्हा प्रयत्न' : 'फॉलोअप ठरवा'} ›</Text>
               </TouchableOpacity>
             ))
           ) : null}
